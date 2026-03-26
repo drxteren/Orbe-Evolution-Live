@@ -324,6 +324,9 @@ def gestor_almas_conocidas():
 def registrar_alma_conocida():
     """Registra una nueva alma (alias y URL de Git) en la configuración."""
     config = _cargar_config()
+    if 'almas_conocidas' not in config:
+        config['almas_conocidas'] = {}
+        
     nombre_clave = input("   -> Ingresa un nombre clave único para esta alma: ").strip()
     if not nombre_clave or nombre_clave in config['almas_conocidas']:
         log_mensaje("[!] El nombre clave no puede estar vacío o ya existe.", "rojo")
