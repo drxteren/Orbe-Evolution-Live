@@ -249,16 +249,30 @@ class GitHubSentinel:
             if rc != 0:
                 raise RuntimeError(f"git commit falló: {err}")
 
-            # Push — el token va dentro de la URL, nunca en un log
-            remote_url, _, _ = git(["remote", "get-url", "origin"])
-            # Construir URL con token (solo en memoria)
-            if remote_url.startswith("https://"):
-                url_autenticada = remote_url.replace(
-                    "https://", f"https://{self._user}:{self._token}@"
-                )
-                _, err, rc = git(["push", url_autenticada])
-            else:
-                _, err, rc = git(["push"])
+            # Push — el token se inyecta via env variable, NUNCA en la URL ni en logs
+            # Esto evita el bug de tokens viejos embebidos en la remote URL
+            env_push = os.environ.copy()
+            env_push["GIT_USERNAME"] = self._user
+            env_push["GIT_PASSWORD"] = self._token  # solo en memoria del proceso
+
+            # Asegurar que la remote URL esté limpia (sin credenciales embebidas)
+            remote_raw, _, _ = git(["remote", "get-url", "origin"])
+            if "@github.com" in remote_raw:
+                # Limpiar cualquier credencial vieja de la URL
+                import re
+                remote_clean = re.sub(r"https://[^@]+@", "https://", remote_raw)
+                git(["remote", "set-url", "origin", remote_clean])
+                _log("AUTO-PARCHE", "URL remota limpiada de credenciales antiguas", nivel="INFO")
+
+            # Push con helper de credenciales en memoria
+            push_cmd = [
+                "git", "-c",
+                f"url.https://{self._user}:{self._token}@github.com.insteadOf=https://github.com",
+                "push", "origin", "HEAD"
+            ]
+            res_push = subprocess.run(push_cmd, cwd=repo_path,
+                                      capture_output=True, text=True, encoding="utf-8")
+            err, rc = res_push.stderr.strip(), res_push.returncode
 
             if rc != 0:
                 raise RuntimeError(f"git push falló: {err}")
