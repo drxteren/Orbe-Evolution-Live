@@ -72,10 +72,28 @@ class MemoriaMadre:
         if os.path.exists(MEMORIA_PATH):
             try:
                 with open(MEMORIA_PATH, "r", encoding="utf-8") as f:
-                    return json.load(f)
+                    data = json.load(f)
+                # Migración: si es formato viejo (del sentinel anterior), convertir
+                if "stats_globales" not in data:
+                    migrada = dict(ESTRUCTURA_BASE)
+                    migrada["creada"] = datetime.now().isoformat()
+                    # Intentar rescatar datos de soldados en formato viejo
+                    for key, val in data.items():
+                        if isinstance(val, dict) and "operaciones" in val:
+                            migrada["soldados"][key] = {
+                                "primera_activacion": datetime.now().isoformat(),
+                                "eventos": val.get("operaciones", []),
+                                "stats": val.get("stats", {"ops": 0, "ok": 0, "fallas": 0}),
+                                "fallas_conocidas": {},
+                                "parches_aplicados": []
+                            }
+                    self._log("MIGRACIÓN: formato legado detectado y convertido")
+                    return migrada
+                return data
             except:
                 pass
         return dict(ESTRUCTURA_BASE)
+
 
     def _guardar(self):
         with open(MEMORIA_PATH, "w", encoding="utf-8") as f:
