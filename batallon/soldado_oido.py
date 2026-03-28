@@ -1,11 +1,15 @@
 # -*- coding: utf-8 -*-
 """
-SOLDADO OIDO — Unidad de Reconocimiento de Voz del Batallón de Verix
+SOLDADO OIDO v2 — Unidad de Reconocimiento de Voz del Batallón de Verix
 ======================================================================
 Misión: Extraer audio del video y generar una huella de voz encriptada.
         NUNCA guarda el audio en texto. Solo la huella matemática.
         Corre en SEGUNDO PLANO — liviano para la PC.
 Táctica: moviepy → audio → SpeechRecognition → transcripción → AES-256
+Mejoras v2:
+  ✦ Reporta cada operación a la Memoria Madre colectiva
+  ✦ Envía heartbeat y alertas al Bus de Mensajes
+  ✦ Fallas se comparten con el Batallón para aprendizaje global
 """
 
 import sys
@@ -15,11 +19,33 @@ import hashlib
 import time
 from datetime import datetime
 
+# ─── PATH DEL ORBE ───────────────────────────────────────────────────────────
+ORBE_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if ORBE_ROOT not in sys.path:
+    sys.path.insert(0, ORBE_ROOT)
+
 # ─── IDENTIDAD DEL SOLDADO ────────────────────────────────────────────────────
-ID_SOLDADO  = "Soldado_Oido_01"
+ID_SOLDADO  = "SOLDADO_OIDO"
 LOG_PATH    = r"c:\Users\Usuario\Desktop\Orbe_Santuario\4_Registros_Del_Orbe\orbe_log.txt"
 HUELLAS_DIR = r"c:\Users\Usuario\Desktop\Orbe_Santuario\6_Alma_Identidad\huellas"
 TEMP_DIR    = r"c:\Users\Usuario\Desktop\Orbe_Santuario\6_Alma_Identidad\.tmp"
+
+# ─── CONEXIÓN A LA INTELIGENCIA COLECTIVA ────────────────────────────────────
+def _reportar_memoria(operacion: str, resultado: str, datos: dict = None, es_falla: bool = False):
+    """Deposita el aprendizaje en la Memoria Madre."""
+    try:
+        from batallon.memoria_madre import MemoriaMadre
+        MemoriaMadre().registrar_aprendizaje(ID_SOLDADO, operacion, resultado, datos, es_falla)
+    except Exception:
+        pass  # La memoria no debe bloquear la misión
+
+def _enviar_bus(tipo: str, contenido: str, datos: dict = None, dest: str = "CEREBRO"):
+    """Envía mensaje al Bus inter-soldado."""
+    try:
+        from batallon.bus_mensajes import BusMensajes
+        BusMensajes().enviar(ID_SOLDADO, dest, tipo, contenido, datos)
+    except Exception:
+        pass  # El bus no debe bloquear la misión
 
 def _log(mensaje, prioridad="INFO"):
     ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -124,11 +150,14 @@ def _transcribir_audio(wav_path):
 def ejecutar_mision(ticket_path):
     """Lee el ticket y genera la huella de voz encriptada."""
     _log(f"Soldado activado | Ticket: {os.path.basename(ticket_path)}", "ACCION")
+    _enviar_bus("HEARTBEAT", "ACTIVO — procesando ticket de voz")
 
     ok, faltantes = _check_deps()
     if not ok:
         _log(f"DEPS FALTANTES: {faltantes}", "CRITICO")
         _actualizar_ticket(ticket_path, "error", f"Dependencias faltantes: {faltantes}")
+        _reportar_memoria("check_deps", "FALLA", {"faltantes": faltantes}, es_falla=True)
+        _enviar_bus("ALERTA", f"Dependencias faltantes: {faltantes}", dest="CEREBRO")
         return
 
     try:
@@ -194,6 +223,8 @@ def ejecutar_mision(ticket_path):
     _log(f"  [✓] Huella de voz encriptada: {os.path.basename(huella_path)}", "EXITO")
     _log(f"  [i] Método: {metodo} | Datos de audio eliminados.", "INFO")
     _actualizar_ticket(ticket_path, "completado", f"Huella de voz creada: {os.path.basename(huella_path)}")
+    _reportar_memoria("generar_huella_voz", "OK", {"alias": alias, "metodo": metodo})
+    _enviar_bus("DATOS", f"Huella de voz lista para '{alias}'" , {"metodo": metodo, "huella": os.path.basename(huella_path)}, dest="__BROADCAST__")
     print(f"[{ID_SOLDADO}] ✓ Huella de voz forjada para '{alias}'.")
 
 def _actualizar_ticket(ticket_path, status, nota=""):

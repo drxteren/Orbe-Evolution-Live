@@ -1,11 +1,15 @@
 # -*- coding: utf-8 -*-
 """
-SOLDADO VISIÓN — Unidad de Reconocimiento Facial del Batallón de Verix
+SOLDADO VISIÓN v2 — Unidad de Reconocimiento Facial del Batallón de Verix
 =======================================================================
 Misión: Extraer la huella facial matemática (embedding) de un video o foto.
         NUNCA guarda la imagen/foto. Solo guarda 128 números (el embedding).
         Corre en SEGUNDO PLANO — liviano para la PC.
 Táctica: face_recognition + OpenCV → embedding → AES-256 → Santuario
+Mejoras v2:
+  ✦ Reporta cada operación a la Memoria Madre colectiva
+  ✦ Envía heartbeat y alertas al Bus de Mensajes
+  ✦ Aprende de cada cara detectada (o no detectada)
 """
 
 import sys
@@ -15,10 +19,30 @@ import hashlib
 import time
 from datetime import datetime
 
+# ─── PATH DEL ORBE ───────────────────────────────────────────────────────────
+ORBE_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if ORBE_ROOT not in sys.path:
+    sys.path.insert(0, ORBE_ROOT)
+
 # ─── IDENTIDAD DEL SOLDADO ────────────────────────────────────────────────────
-ID_SOLDADO   = "Soldado_Vision_01"
+ID_SOLDADO   = "SOLDADO_VISION"
 LOG_PATH     = r"c:\Users\Usuario\Desktop\Orbe_Santuario\4_Registros_Del_Orbe\orbe_log.txt"
 HUELLAS_DIR  = r"c:\Users\Usuario\Desktop\Orbe_Santuario\6_Alma_Identidad\huellas"
+
+# ─── CONEXIÓN A LA INTELIGENCIA COLECTIVA ────────────────────────────────────
+def _reportar_memoria(operacion: str, resultado: str, datos: dict = None, es_falla: bool = False):
+    try:
+        from batallon.memoria_madre import MemoriaMadre
+        MemoriaMadre().registrar_aprendizaje(ID_SOLDADO, operacion, resultado, datos, es_falla)
+    except Exception:
+        pass
+
+def _enviar_bus(tipo: str, contenido: str, datos: dict = None, dest: str = "CEREBRO"):
+    try:
+        from batallon.bus_mensajes import BusMensajes
+        BusMensajes().enviar(ID_SOLDADO, dest, tipo, contenido, datos)
+    except Exception:
+        pass
 
 def _log(mensaje, prioridad="INFO"):
     ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -75,12 +99,15 @@ def _extraer_frames_liviano(video_path, max_frames=10):
 def ejecutar_mision(ticket_path):
     """Lee el ticket y extrae el embedding facial del video/foto."""
     _log(f"Soldado activado | Ticket: {os.path.basename(ticket_path)}", "ACCION")
+    _enviar_bus("HEARTBEAT", "ACTIVO — procesando ticket de visión facial")
 
     # ── Verificar dependencias ────────────────────────────────────────────────
     ok, err = _check_deps()
     if not ok:
         _log(f"DEPS FALTANTES: {err}", "CRITICO")
         _actualizar_ticket(ticket_path, "error", f"Dependencias faltantes: {err}")
+        _reportar_memoria("check_deps", "FALLA", {"error": str(err)}, es_falla=True)
+        _enviar_bus("ALERTA", f"Vision: deps faltantes — {err}")
         return
 
     import face_recognition
@@ -184,6 +211,8 @@ def ejecutar_mision(ticket_path):
     _log(f"  [i] Embedding: 128 valores matemáticos — ninguna imagen guardada.", "INFO")
 
     _actualizar_ticket(ticket_path, "completado", f"Huella facial creada: {os.path.basename(huella_path)}")
+    _reportar_memoria("generar_huella_facial", "OK", {"alias": alias, "frames_analizados": intentos})
+    _enviar_bus("DATOS", f"Huella facial lista para '{alias}'", {"huella": os.path.basename(huella_path)}, dest="__BROADCAST__")
     print(f"[{ID_SOLDADO}] ✓ Huella facial forjada para '{alias}'.")
 
 def _actualizar_ticket(ticket_path, status, nota=""):

@@ -1,10 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-SOLDADO ENCAPSULADOR — Unidad de Elite del Batallón de Verix
+SOLDADO ENCAPSULADOR v2 — Unidad de Elite del Batallón de Verix
 =============================================================
 Misión: Encriptar archivos de identidad sensibles SIN leerlos.
         Corre en SEGUNDO PLANO para no sobrecargar la PC.
 Táctica: AES-256 puro — los datos nunca se exponen en texto plano.
+Mejoras v2:
+  ✦ Reporta cada cápsula creada a la Memoria Madre
+  ✦ Notifica al Batallón via Bus de Mensajes
+  ✦ Fallas se indexan para aprendizaje colectivo
 """
 
 import sys
@@ -16,9 +20,29 @@ from datetime import datetime
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.backends import default_backend
 
+# ─── PATH DEL ORBE ───────────────────────────────────────────────────────────
+ORBE_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if ORBE_ROOT not in sys.path:
+    sys.path.insert(0, ORBE_ROOT)
+
 # ─── IDENTIDAD DEL SOLDADO ────────────────────────────────────────────────────
-ID_SOLDADO = "Soldado_Encapsulador_01"
+ID_SOLDADO = "SOLDADO_ENCAPSULADOR"
 LOG_PATH   = r"c:\Users\Usuario\Desktop\Orbe_Santuario\4_Registros_Del_Orbe\orbe_log.txt"
+
+# ─── CONEXIÓN A LA INTELIGENCIA COLECTIVA ────────────────────────────────────
+def _reportar_memoria(operacion: str, resultado: str, datos: dict = None, es_falla: bool = False):
+    try:
+        from batallon.memoria_madre import MemoriaMadre
+        MemoriaMadre().registrar_aprendizaje(ID_SOLDADO, operacion, resultado, datos, es_falla)
+    except Exception:
+        pass
+
+def _enviar_bus(tipo: str, contenido: str, datos: dict = None, dest: str = "CEREBRO"):
+    try:
+        from batallon.bus_mensajes import BusMensajes
+        BusMensajes().enviar(ID_SOLDADO, dest, tipo, contenido, datos)
+    except Exception:
+        pass
 
 def _log(mensaje, prioridad="INFO"):
     ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -55,6 +79,7 @@ def ejecutar_mision(ticket_path):
     Guarda las cápsulas en el directorio de destino del Santuario.
     """
     _log(f"Soldado activado con ticket: {os.path.basename(ticket_path)}", "ACCION")
+    _enviar_bus("HEARTBEAT", "ACTIVO — encapsulando archivos")
 
     try:
         with open(ticket_path, "r", encoding="utf-8") as f:
@@ -127,6 +152,13 @@ def ejecutar_mision(ticket_path):
     _actualizar_ticket(ticket_path, status_final, f"{len(archivos_encriptados)} archivo(s) encriptados.")
 
     _log(f"Misión [{mision_id}] finalizada. {len(archivos_encriptados)} cápsulas creadas en {os.path.basename(destino)}.", "EXITO")
+    _reportar_memoria("encapsular_archivos", "OK" if not errores else "PARCIAL",
+                      {"capsulas": len(archivos_encriptados), "errores": len(errores)})
+    _enviar_bus("DATOS", f"{len(archivos_encriptados)} cápsulas AES-256 creadas",
+                {"mision_id": mision_id, "capsulas": len(archivos_encriptados)}, dest="__BROADCAST__")
+    if errores:
+        _enviar_bus("ALERTA", f"Encapsulador tuvo {len(errores)} errores en misión {mision_id}",
+                    {"errores": errores})
     print(f"[{ID_SOLDADO}] ✓ Misión completada — {len(archivos_encriptados)} cápsulas creadas.")
 
 def _actualizar_ticket(ticket_path, status, nota=""):
